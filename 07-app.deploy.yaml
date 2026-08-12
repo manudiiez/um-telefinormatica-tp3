@@ -1,0 +1,35 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels:
+    run: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      run: app
+  template:
+    metadata:
+      generateName: app
+      labels:
+        run: app
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: app
+          image: metabase/metabase:v0.49.13
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: app-config
+          env:
+            - name: MB_DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: metabase-db-password
+          ports:
+            - name: app
+              containerPort: 3000

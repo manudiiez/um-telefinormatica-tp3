@@ -1,0 +1,84 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  labels:
+    run: db
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      run: db
+  template:
+    metadata:
+      generateName: db
+      labels:
+        run: db
+    spec:
+      initContainers:
+        - name: remove-lost-found
+          image: busybox
+          imagePullPolicy: IfNotPresent
+          command: ["rm", "-fr", "/var/lib/mysql/lost+found"]
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+      containers:
+        - name: db
+          image: mysql:5.7
+          imagePullPolicy: Always
+          env:
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: mysql-database
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: mysql-user
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: mysql-password
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: mysql-root-password
+            - name: METABASE_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: metabase-db-name
+            - name: METABASE_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: metabase-db-user
+            - name: METABASE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: metabase-db-password
+          ports:
+            - name: mysql
+              containerPort: 3306
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+            - name: db-init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: mysql-data
+        - name: db-init
+          configMap:
+            name: db-init
