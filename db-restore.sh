@@ -4,6 +4,9 @@ MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-My_sUp3r_R00t_P4ss!}"
 MYSQL_DATABASE="${MYSQL_DATABASE:-mobility}"
 RESTORE_CMD="env LC_ALL=C mysql -uroot -p${MYSQL_ROOT_PASSWORD} ${MYSQL_DATABASE}"
 
+# google-mobility.sql no viaja con este repo (está en .gitignore, pesa ~57MB): hay que
+# copiarlo antes a mano por scp desde tu PC, ej.:
+#   scp google-mobility.sql <usuario>@<ip-vm>:<ruta-del-repo>/tp/tp3-p99-metabase-k8s/
 RESTORE_FILE=${1:?missing restore_file, e.g. google-mobility.sql}
 NAMESPACE="${NAMESPACE:-$(kubectl config view --minify -o jsonpath='{..namespace}')}"
 NAMESPACE="${NAMESPACE:-default}"
