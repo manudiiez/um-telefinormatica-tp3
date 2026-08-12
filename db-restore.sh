@@ -11,7 +11,8 @@ MYSQL_DATABASE="${MYSQL_DATABASE:-mobility}"
 RESTORE_FILE=${1:?missing restore_file, e.g. google-mobility.sql}
 NAMESPACE="${NAMESPACE:-$(kubectl config view --minify -o jsonpath='{..namespace}')}"
 NAMESPACE="${NAMESPACE:-default}"
-REMOTE_FILE="/tmp/$(basename "${RESTORE_FILE}")"
+LOCAL_GZ="${RESTORE_FILE}.gz"
+REMOTE_GZ="/tmp/$(basename "${LOCAL_GZ}")"
 
 set -xeu
 echo "Restoring database from ${RESTORE_FILE}..."
@@ -20,13 +21,18 @@ kubectl -n "${NAMESPACE}" wait --for=delete pod -l run=app --timeout=60s || true
 
 DB_POD=$(kubectl -n "${NAMESPACE}" get pod -l run=db -o jsonpath='{.items[0].metadata.name}')
 
-# Copiamos el archivo AL pod primero (transferencia pura, sin proceso pesado del otro
-# lado) y recién después lo importamos leyéndolo del disco local del contenedor. Un
-# solo "kubectl exec -i ... < archivo" para 57MB se corta con i/o timeout: el canal de
-# exec (websocket vía API server) está pensado para sesiones interactivas cortas, no
-# para sostener una transferencia + import de varios minutos.
-kubectl -n "${NAMESPACE}" cp "${RESTORE_FILE}" "${DB_POD}:${REMOTE_FILE}"
-kubectl -n "${NAMESPACE}" exec "${DB_POD}" -- sh -xc "env LC_ALL=C mysql -uroot -p${MYSQL_ROOT_PASSWORD} ${MYSQL_DATABASE} < ${REMOTE_FILE} && rm -f ${REMOTE_FILE}"
+# Copiamos el archivo COMPRIMIDO al pod primero (transferencia pura, sin proceso
+# pesado del otro lado) y recién después lo importamos leyéndolo del disco local del
+# contenedor. Probado contra el cluster real: ni "kubectl exec -i ... < archivo" ni
+# "kubectl cp" sin comprimir aguantan los 57MB del dataset sin comprimir -- se cortan
+# con i/o timeout o "websocket: close 1006 (abnormal closure)" (el canal de
+# exec/cp, un websocket vía el API server, no está pensado para streams tan largos).
+# Comprimiendo con gzip antes sí funciona: baja lo suficiente el tamaño/duración de la
+# transferencia como para no pegar contra ese límite.
+gzip -kf "${RESTORE_FILE}"
+kubectl -n "${NAMESPACE}" cp "${LOCAL_GZ}" "${DB_POD}:${REMOTE_GZ}"
+kubectl -n "${NAMESPACE}" exec "${DB_POD}" -- sh -xc "gunzip -c ${REMOTE_GZ} | env LC_ALL=C mysql -uroot -p${MYSQL_ROOT_PASSWORD} ${MYSQL_DATABASE} && rm -f ${REMOTE_GZ}"
+rm -f "${LOCAL_GZ}"
 
 kubectl -n "${NAMESPACE}" scale deployment/app --replicas=1
 echo "Restore completed successfully from ${RESTORE_FILE}"

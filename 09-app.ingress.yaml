@@ -8,7 +8,7 @@ metadata:
     kubernetes.io/ingress.class: nginx
 spec:
   rules:
-    - host: mddiez-metabase.my.kube.um.edu.ar
+    - host: USER-metabase.my.kube.um.edu.ar
       http:
         paths:
           - path: /
